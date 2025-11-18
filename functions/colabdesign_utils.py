@@ -235,11 +235,12 @@ def binder_hallucination(design_name, starting_pdb, chain, target_hotspot_residu
     return af_model
 
 # run prediction for binder with masked template target
-def predict_binder_complex(prediction_model, binder_sequence, mpnn_design_name, target_pdb, chain, length, trajectory_pdb, prediction_models, advanced_settings, filters, design_paths, failure_csv, seed=None):
+def predict_binder_complex(prediction_model, binder_sequence, mpnn_design_name, target_pdb, chain, length, trajectory_pdb, prediction_models, advanced_settings, filters, design_paths, failure_csv, seed=None, save_failed_complex=False):
     prediction_stats = {}
 
     # clean sequence
     binder_sequence = re.sub("[^A-Z]", "", binder_sequence.upper())
+    print(f"     clean binder sequence: {binder_sequence}")
 
     # reset filtering conditionals
     pass_af2_filters = True
@@ -247,46 +248,52 @@ def predict_binder_complex(prediction_model, binder_sequence, mpnn_design_name, 
 
     # start prediction per AF2 model, 2 are used by default due to masked templates
     for model_num in prediction_models:
-        # check to make sure prediction does not exist already
         complex_pdb = os.path.join(design_paths["MPNN"], f"{mpnn_design_name}_model{model_num+1}.pdb")
-        if not os.path.exists(complex_pdb):
-            # predict model
-            prediction_model.predict(seq=binder_sequence, models=[model_num], num_recycles=advanced_settings["num_recycles_validation"], verbose=False)
-            prediction_model.save_pdb(complex_pdb)
-            prediction_metrics = copy_dict(prediction_model.aux["log"]) # contains plddt, ptm, i_ptm, pae, i_pae
+        print(f"     complex pdb: {complex_pdb}")
+        if os.path.exists(complex_pdb):
+            os.remove(complex_pdb)
+
+        # predict model
+        prediction_model.predict(seq=binder_sequence, models=[model_num], num_recycles=advanced_settings["num_recycles_validation"], verbose=False)
+        prediction_model.save_pdb(complex_pdb)
+        prediction_metrics = copy_dict(prediction_model.aux["log"]) # contains plddt, ptm, i_ptm, pae, i_pae
 
             # extract the statistics for the model
-            stats = {
+        stats = {
                 'pLDDT': round(prediction_metrics['plddt'], 2), 
                 'pTM': round(prediction_metrics['ptm'], 2), 
                 'i_pTM': round(prediction_metrics['i_ptm'], 2), 
                 'pAE': round(prediction_metrics['pae'], 2), 
                 'i_pAE': round(prediction_metrics['i_pae'], 2)
             }
-            prediction_stats[model_num+1] = stats
+        prediction_stats[model_num+1] = stats
+        print(f"     prediction stats: {prediction_stats}")
+        
+        # List of filter conditions and corresponding keys
+        filter_conditions = [
+            (f"{model_num+1}_pLDDT", 'plddt', '>='),
+            (f"{model_num+1}_pTM", 'ptm', '>='),
+            (f"{model_num+1}_i_pTM", 'i_ptm', '>='),
+            (f"{model_num+1}_pAE", 'pae', '<='),
+            (f"{model_num+1}_i_pAE", 'i_pae', '<='),
+        ]
+        print(f"     filter conditions: {filter_conditions}")
 
-            # List of filter conditions and corresponding keys
-            filter_conditions = [
-                (f"{model_num+1}_pLDDT", 'plddt', '>='),
-                (f"{model_num+1}_pTM", 'ptm', '>='),
-                (f"{model_num+1}_i_pTM", 'i_ptm', '>='),
-                (f"{model_num+1}_pAE", 'pae', '<='),
-                (f"{model_num+1}_i_pAE", 'i_pae', '<='),
-            ]
+        # perform initial AF2 values filtering to determine whether to skip relaxation and interface scoring
+        for filter_name, metric_key, comparison in filter_conditions:
+            threshold = filters.get(filter_name, {}).get("threshold")
+            if threshold is not None:
+                metric_val = prediction_metrics[metric_key]
+                print(f"       checking {filter_name}: value={metric_val} threshold={threshold} comparison={comparison}")
+                if comparison == '>=' and prediction_metrics[metric_key] < threshold:
+                    pass_af2_filters = False
+                    filter_failures[filter_name] = filter_failures.get(filter_name, 0) + 1
+                elif comparison == '<=' and prediction_metrics[metric_key] > threshold:
+                    pass_af2_filters = False
+                    filter_failures[filter_name] = filter_failures.get(filter_name, 0) + 1
 
-            # perform initial AF2 values filtering to determine whether to skip relaxation and interface scoring
-            for filter_name, metric_key, comparison in filter_conditions:
-                threshold = filters.get(filter_name, {}).get("threshold")
-                if threshold is not None:
-                    if comparison == '>=' and prediction_metrics[metric_key] < threshold:
-                        pass_af2_filters = False
-                        filter_failures[filter_name] = filter_failures.get(filter_name, 0) + 1
-                    elif comparison == '<=' and prediction_metrics[metric_key] > threshold:
-                        pass_af2_filters = False
-                        filter_failures[filter_name] = filter_failures.get(filter_name, 0) + 1
-
-            if not pass_af2_filters:
-                break
+        if not pass_af2_filters:
+            break
 
     # Update the CSV file with the failure counts
     if filter_failures:
@@ -300,7 +307,11 @@ def predict_binder_complex(prediction_model, binder_sequence, mpnn_design_name, 
             pr_relax(complex_pdb, mpnn_relaxed)
         else:
             if os.path.exists(complex_pdb):
-                os.remove(complex_pdb)
+                if save_failed_complex and "MPNN/Failed" in design_paths:
+                    failed_name = f"{mpnn_design_name}_model{model_num+1}_failed.pdb"
+                    shutil.move(complex_pdb, os.path.join(design_paths["MPNN/Failed"], failed_name))
+                else:
+                    os.remove(complex_pdb)
 
     return prediction_stats, pass_af2_filters
 

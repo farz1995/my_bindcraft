@@ -41,7 +41,7 @@ def generate_dataframe_labels():
 def generate_directories(design_path):
     design_path_names = ["Accepted", "Accepted/Ranked", "Accepted/Animation", "Accepted/Plots", "Accepted/Pickle", "Trajectory",
                         "Trajectory/Relaxed", "Trajectory/Plots", "Trajectory/Clashing", "Trajectory/LowConfidence", "Trajectory/Animation",
-                        "Trajectory/Pickle", "MPNN", "MPNN/Binder", "MPNN/Sequences", "MPNN/Relaxed", "Rejected"]
+                        "Trajectory/Pickle", "MPNN", "MPNN/Binder", "MPNN/Sequences", "MPNN/Relaxed", "MPNN/Failed", "Rejected"]
     design_paths = {}
 
     # make directories and set design_paths[FOLDER_NAME] variable
@@ -256,15 +256,148 @@ def perform_advanced_settings_check(advanced_settings, bindcraft_folder):
 
 # Load settings from JSONs
 def load_json_settings(settings_json, filters_json, advanced_json):
+    _SETTINGS_JSON = r"""
+    {
+          "design_path": "eval_plddt/",
+        "binder_name": "eval_plddt",
+         "starting_pdb": "x",
+    "chains": "A",
+  "target_hotspot_residues": null,
+  "lengths": [30, 300],
+  "number_of_final_designs": 999999
+    }
+    """
+
+    _FILTERS_JSON = r"""
+    {
+        "MPNN_score": {
+        "threshold": null,
+        "higher": false
+    },
+    "MPNN_seq_recovery": {
+        "threshold": null,
+        "higher": false
+    },
+    "Average_pLDDT": {
+        "threshold": 0.8,
+        "higher": true
+    },
+    "1_pLDDT": {
+        "threshold": 0.8,
+        "higher": true
+    },
+    "2_pLDDT": {
+        "threshold": 0.8,
+        "higher": true
+    },
+    "3_pLDDT": {
+        "threshold": null,
+        "higher": true
+    },
+    "4_pLDDT": {
+        "threshold": null,
+        "higher": true
+    },
+    "5_pLDDT": {
+        "threshold": null,
+        "higher": true
+    },
+    "Average_pTM": {
+        "threshold": 0.55,
+        "higher": true
+    },
+    "1_pTM": {
+        "threshold": 0.55,
+        "higher": true
+    }
+    }
+    """
+
+    # Copy the content of settings_advanced/default_4stage_multimer.json here
+    _ADVANCED_JSON = r"""
+    {
+            "omit_AAs": "C",
+    "force_reject_AA": false,
+    "use_multimer_design": true,
+    "design_algorithm": "4stage",
+    "sample_models": true,
+    "rm_template_seq_design": false,
+    "rm_template_seq_predict": false,
+    "rm_template_sc_design": false,
+    "rm_template_sc_predict": false,
+    "predict_initial_guess": false,
+    "predict_bigbang": false,
+    "soft_iterations": 75,
+    "temporary_iterations": 45,
+    "hard_iterations": 5,
+    "greedy_iterations": 15,
+    "greedy_percentage": 1,
+    "save_design_animations": true,
+    "save_design_trajectory_plots": true,
+    "weights_plddt": 0.1,
+    "weights_pae_intra": 0.4,
+    "weights_pae_inter": 0.1,
+    "weights_con_intra": 1.0,
+    "weights_con_inter": 1.0,
+    "intra_contact_distance": 14.0,
+    "inter_contact_distance": 20.0,
+    "intra_contact_number": 2,
+    "inter_contact_number": 2,
+    "weights_helicity": -0.3,
+    "random_helicity": false,
+    "use_i_ptm_loss": true,
+    "weights_iptm": 0.05,
+    "use_rg_loss": true,
+    "weights_rg": 0.3,
+    "use_termini_distance_loss": false,
+    "weights_termini_loss": 0.1,
+    "enable_mpnn": true,
+    "mpnn_fix_interface": true,
+    "num_seqs": 20,
+    "max_mpnn_sequences": 2,    
+    "sampling_temp": 0.1,
+    "backbone_noise": 0.00,
+    "model_path": "v_48_020",
+    "mpnn_weights": "soluble",
+    "save_mpnn_fasta": false,
+    "num_recycles_design": 1,
+    "num_recycles_validation": 3,
+    "optimise_beta": true,
+    "optimise_beta_extra_soft": 0,
+    "optimise_beta_extra_temp": 0,
+    "optimise_beta_recycles_design": 3,
+    "optimise_beta_recycles_valid": 3,
+    "remove_unrelaxed_trajectory": true,
+    "remove_unrelaxed_complex": true,
+    "remove_binder_monomer": true,
+    "zip_animations": true,
+    "zip_plots": true,
+    "save_trajectory_pickle": false,
+    "max_trajectories": false,
+    "enable_rejection_check": true,
+    "acceptance_rate": 0.01,
+    "start_monitoring": 600,
+    "af_params_dir": "",
+    "dssp_path": "",
+    "dalphaball_path": ""
+    }
+    """
+
+
     # load settings from json files
-    with open(settings_json, 'r') as file:
-        target_settings = json.load(file)
+    # with open(settings_json, 'r') as file:
+    #     target_settings = json.load(file)
 
-    with open(advanced_json, 'r') as file:
-        advanced_settings = json.load(file)
+    target_settings = json.loads(_SETTINGS_JSON)
+    advanced_settings = json.loads(_ADVANCED_JSON)
+    filters = json.loads(_FILTERS_JSON)
 
-    with open(filters_json, 'r') as file:
-        filters = json.load(file)
+
+    # with open(advanced_json, 'r') as file:
+    #     advanced_settings = json.load(file)
+
+    # with open(filters_json, 'r') as file:
+    #     filters = json.load(file)
 
     return target_settings, advanced_settings, filters
 

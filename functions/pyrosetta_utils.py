@@ -16,6 +16,30 @@ from pyrosetta.rosetta.protocols.rosetta_scripts import XmlObjects
 from .generic_utils import clean_pdb
 from .biopython_utils import hotspot_residues
 
+_PYROSETTA_INITIALIZED = False
+
+def ensure_pyrosetta_initialized(advanced_settings=None):
+    """Initialize PyRosetta once per process."""
+    global _PYROSETTA_INITIALIZED
+    if _PYROSETTA_INITIALIZED:
+        return
+
+    flags = [
+        "-ignore_unrecognized_res",
+        "-ignore_zero_occupancy",
+        "-mute", "all",
+        "-corrections::beta_nov16", "true",
+        "-relax:default_repeats", "1",
+    ]
+
+    if advanced_settings:
+        dalpha = advanced_settings.get("dalphaball_path")
+        if dalpha:
+            flags.extend(["-holes:dalphaball", str(dalpha)])
+
+    pr.init(" ".join(flags))
+    _PYROSETTA_INITIALIZED = True
+
 # Rosetta interface scores
 def score_interface(pdb_file, binder_chain="B"):
     # load pose
